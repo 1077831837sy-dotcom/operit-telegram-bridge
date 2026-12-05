@@ -1,0 +1,6 @@
+.env
+state.json
+bridge.log
+node_modules/
+*.bak
+*.bak2
