@@ -57,7 +57,7 @@ node --env-file=.env bridge.mjs
 
 ## 语音
 
-默认只有文字。要让桥发语音条，见 [`voice/`](voice/README.md)：把回复文本丢给 GPT-SoVITS 合成，转 opus 后 `sendVoice` 发出去。需要自备显卡机器上的 GPT-SoVITS 服务、一段参考音频和对应原文，以及一个 bridge 能访问到的地址（Tailscale / NPS / 局域网）。核心代码就一百多行，不依赖主仓库。
+这个仓库只管文字。语音条是单独的一块：把回复文本交给 GPT-SoVITS 合成，转 opus 后 `sendVoice` 发出去，代码在 [operit-voice](https://github.com/1077831837sy-dotcom/operit-voice)。需要自备显卡机器上的 GPT-SoVITS 服务、一段参考音频和对应原文，以及一个能访问到的地址（Tailscale / NPS / 局域网）。
 
 ## 安全
 
