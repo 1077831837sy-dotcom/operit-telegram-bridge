@@ -55,6 +55,10 @@ node --env-file=.env bridge.mjs
 
 `systemd` 或 `pm2` 都行，核心是一句话：保持 `node bridge.mjs` 活着。它自己会重连，出错只写日志不退出。
 
+## 语音
+
+默认只有文字。要让桥发语音条，见 [`voice/`](voice/README.md)：把回复文本丢给 GPT-SoVITS 合成，转 opus 后 `sendVoice` 发出去。需要自备显卡机器上的 GPT-SoVITS 服务、一段参考音频和对应原文，以及一个 bridge 能访问到的地址（Tailscale / NPS / 局域网）。核心代码就一百多行，不依赖主仓库。
+
 ## 安全
 
 - `.env`、`state.json`、`bridge.log` 都在 `.gitignore` 里，别提交。
