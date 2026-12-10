@@ -53,7 +53,44 @@ node --env-file=.env bridge.mjs
 
 ## 长期跑
 
+### 服务器 / 一直插电的机器
+
 `systemd` 或 `pm2` 都行，核心是一句话：保持 `node bridge.mjs` 活着。它自己会重连，出错只写日志不退出。
+
+### Android（跑 Operit 的那台手机）
+
+这一块容易误判成“必须亮屏”。桥本身与屏幕无关，它只走网络。息屏掐掉的是“运行环境”，不是桥。
+
+三层靠山，缺一层就会在某次息屏后失联：
+
+1. 脱离终端会话。在 Operit 里开的终端，一关界面会话就断了，进程跟着走。用 nohup 让它挂到 init 上：
+
+```bash
+cd /path/to/operit-telegram-bridge
+nohup node bridge.mjs >> bridge.log 2>&1 &
+```
+
+起来后确认父进程是 1，不是那个 shell：
+
+```bash
+ps -o pid,ppid,args -p <pid>
+```
+
+2. Operit 的前台服务得在。`com.ai.assistance.operit` 有一个 `AIForegroundService`，通知栏留着它就是留着命。验证：
+
+```bash
+dumpsys activity services com.ai.assistance.operit | grep -A2 AIForegroundService
+```
+
+要看到 `isForeground=true`。
+
+3. 把 Operit 放进系统电池优化的白名单（“不受限制”/“允许后台活动”），并打开自启动。验证：
+
+```bash
+dumpsys deviceidle whitelist | grep operit
+```
+
+三层都在，息屏、锁屏、放一晚上都能收发。被省电策略清掉时的表现很单一：TG 发过去没有回应。重新 `nohup` 起一次就恢复；反复掉就去看厂商的省电/自启动设置，与桥的代码无关。
 
 ## 语音
 
