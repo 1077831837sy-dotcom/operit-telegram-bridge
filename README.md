@@ -14,17 +14,20 @@ Telegram 用户 ──getUpdates 长轮询──> bridge.mjs ──POST /api/web
 - Operit 侧用的是本地 Web API（默认 `http://127.0.0.1:8094`），SSE 流式返回，桥把 `assistant_delta` 拼起来。
 - 第一个跟 bot 说话的人会被自动记住为唯一允许的 chat_id，其余一律忽略。
 
-## 环境要求
+## 细节（用久了会遇到的）
 
-- Node.js 18 或更新。`fetch` 从 18 开始自带。
-- `node --env-file=.env` 要 **Node 20.6+**。18 上用这条会报 unknown option，改成 `export $(grep -v '^#' .env | xargs) && node bridge.mjs`，或者用 `env TG_TOKEN=... node bridge.mjs`。
-- `curl` 在 PATH 里。Node 的 fetch 连不上 Telegram 时，桥会自动切 curl 重发。
+- **首条消息即绑定**：`state.json` 里没有 `allowChatId` 时，谁先说话就绑谁，并回一句提示。想换人，删 `state.json` 重来。
+- **思考过程过滤**：`clean()` 会剥掉 `<think>...</think>` 和 `<tool_xxx>...</tool_xxx>` 块，只发正文。
+- **90 秒超时 + 严格补发**：Operit 一次回复超过 90 秒就断流，桥会记下这条请求发出时的最后一条消息序号，再去 `GET /api/web/chats/<id>/messages?limit=10` 只看序号更大的消息。如果这中间有别的东西插进来（你在 Operit 窗口自己说了话、或另一端回了别的），它就放弃补发，直接回你一句"这条没跑起来，operit 那边报了错。"——宁可报错，也不把别人的回复串给你。
+- **curl 兜底**：部分网络下 Node 的 `fetch` 连 Telegram 会莫名失败（`ipv4first` 也救不了），失败自动切到 `curl` 子进程重发。
+- **按空行分段**：回复里有空行就拆成多条消息发出，段间停 400ms；单段超过 3800 字才继续按换行切。
+- 状态只存在两个本地文件：`state.json`（offset / allowChatId / pending）、`bridge.log`。
 
 ## 跑起来
 
 ```bash
-npm i                  # 无依赖，仅占位
-cp .env.example .env   # 填四个值
+npm i            # 无依赖，仅占位
+cp .env.example .env   # 填三个值
 node --env-file=.env bridge.mjs
 ```
 
@@ -41,68 +44,16 @@ node --env-file=.env bridge.mjs
 
 ## 配置
 
-- `TG_TOKEN`：Telegram bot token。
-- `OPERIT_BASE`：Operit 地址，默认 `http://127.0.0.1:8094`。
-- `OPERIT_TOKEN`：Operit API token。
-- `OPERIT_CHAT_ID`：要接的那个对话 id。
-
-## 文件和日志
-
-两个文件都落在 **`bridge.mjs` 所在目录**，跟你从哪个目录敲 `node` 没关系：
-
-- `state.json`：`offset`（getUpdates 断点）、`allowChatId`（绑定的那个人）、`pending`。删掉它等于重置绑定，下个说话的人重新绑。
-- `bridge.log`：一行一条，ISO 时间开头，`console.log` 也同时打到 stdout。
-
-两个都在 `.gitignore` 里。跑着的时候不要去编辑器里改 `state.json`，桥每处理一条消息都会整份覆盖。
-
-## 细节（用久了会遇到的）
-
-- **首条消息即绑定**：`state.json` 里没有 `allowChatId` 时，谁先说话就绑谁，并回一句提示。想换人，删 `state.json` 重来。
-- **思考过程过滤**：`clean()` 会剥掉 `<think>...</think>` 和 `<tool_xxx>...</tool_xxx>` 块，只发正文。
-- **90 秒超时 + 严格补发**：Operit 一次回复超过 90 秒就断流，桥会记下这条请求发出时的最后一条消息序号，再去 `GET /api/web/chats/<id>/messages?limit=10` 只看序号更大的消息。如果这中间有别的东西插进来（你在 Operit 窗口自己说了话、或另一端回了别的），它就放弃补发，直接回你一句"这条没跑起来，operit 那边报了错。"——宁可报错，也不把别人的回复串给你。
-- **curl 兜底**：部分网络下 Node 的 `fetch` 连 Telegram 会莫名失败（`ipv4first` 也救不了），失败自动切到 `curl` 子进程重发。
-- **长消息切分**：超过 3800 字按换行切段发送。
+| 变量 | 说明 |
+| --- | --- |
+| `TG_TOKEN` | Telegram bot token |
+| `OPERIT_BASE` | Operit 地址，默认 `http://127.0.0.1:8094` |
+| `OPERIT_TOKEN` | Operit API token |
+| `OPERIT_CHAT_ID` | 要接的那个对话 id |
 
 ## 长期跑
 
-### 服务器 / 一直插电的机器
-
 `systemd` 或 `pm2` 都行，核心是一句话：保持 `node bridge.mjs` 活着。它自己会重连，出错只写日志不退出。
-
-### Android（跑 Operit 的那台手机）
-
-这一块容易误判成"必须亮屏"。桥本身与屏幕无关，它只走网络。息屏掐掉的是"运行环境"，不是桥。
-
-三层靠山，缺一层就会在某次息屏后失联：
-
-1. 脱离终端会话。在 Operit 里开的终端，一关界面会话就断了，进程跟着走。用 nohup 让它挂到 init 上：
-
-```bash
-cd /path/to/operit-telegram-bridge
-nohup node bridge.mjs >> bridge.log 2>&1 &
-```
-
-起来后确认父进程是 1，不是那个 shell：
-
-```bash
-ps -o pid,ppid,args -p <pid>
-```
-
-2. Operit 的前台服务得在。`com.ai.assistance.operit` 有一个 `AIForegroundService`，通知栏留着它就是留着命。验证：
-
-```bash
-dumpsys activity services com.ai.assistance.operit | grep -A2 AIForegroundService
-```
-
-要看到 `isForeground=true`。
-
-3. 把 Operit 放进系统电池优化的白名单（"不受限制"/"允许后台活动"），并打开自启动。验证：
-
-```bash
-dumpsys deviceidle whitelist | grep operit
-```
-
-三层都在，息屏、锁屏、放一晚上都能收发。被省电策略清掉时的表现很单一：TG 发过去没有回应。重新 `nohup` 起一次就恢复；反复掉就去看厂商的省电/自启动设置，与桥的代码无关。
 
 ## 语音
 
