@@ -79,14 +79,19 @@ function clean(t) {
 }
 async function sendText(chatId, text) {
   const MAX = 3800;
-  let rest = (text || '').trim() || '(他没说话)';
-  while (rest.length) {
-    let cut = rest.length > MAX ? rest.lastIndexOf('\n', MAX) : -1;
-    if (cut <= 0) cut = Math.min(MAX, rest.length);
-    const part = rest.slice(0, cut);
-    rest = rest.slice(cut);
-    await tg('sendMessage', { chat_id: chatId, text: part, disable_web_page_preview: true });
-    if (rest) await sleep(300);
+  const paras = ((text || '').trim() || '(他没说话)')
+    .split(/\n\s*\n+/).map((x) => x.trim()).filter(Boolean);
+  for (const para of paras) {
+    let rest = para;
+    while (rest.length) {
+      let cut = rest.length > MAX ? rest.lastIndexOf('\n', MAX) : -1;
+      if (cut <= 0) cut = Math.min(MAX, rest.length);
+      const part = rest.slice(0, cut);
+      rest = rest.slice(cut);
+      await tg('sendMessage', { chat_id: chatId, text: part, disable_web_page_preview: true });
+      if (rest) await sleep(300);
+    }
+    if (paras.length > 1) await sleep(400);
   }
 }
 
